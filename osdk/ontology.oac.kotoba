@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-iso3166-dnk
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.dnkmarketentrycompliance.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-iso3166-dnk")
+  (:iri-base "https://itonami.cloud/ns/dnk-market-entry-compliance#")
+
+  (class :dnk-market-entry-compliance/EngagementFiling
+    (:extends [:kotoba/Resource])
+    (:implements [:dnk-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :dnk-market-entry-compliance/entityId)
+    (:required [:dnk-market-entry-compliance/entityId :dnk-market-entry-compliance/iso3166Code :dnk-market-entry-compliance/requiresEuEstablishment :dnk-market-entry-compliance/engagementFee :dnk-market-entry-compliance/cvrNumber :dnk-market-entry-compliance/submittedAt :dnk-market-entry-compliance/draftedAt])
+    (:invariant "evidenceUrl is non-nil AND retrievedAt is non-nil for every GovernorCheckResult")
+    (:meaning "Enforces that every governor check result must carry a verified evidence URL and a retrieval timestamp; checks without spec-basis are reject"))
+
+  (class :dnk-market-entry-compliance/GovernorCheckResult
+    (:extends [:kotoba/Resource])
+    (:implements [:dnk-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :dnk-market-entry-compliance/entityId)
+    (:required [:dnk-market-entry-compliance/entityId :dnk-market-entry-compliance/checkName :dnk-market-entry-compliance/passed :dnk-market-entry-compliance/evidenceUrl :dnk-market-entry-compliance/evaluatedAt])
+    (:invariant "IF engagementFiling.requiresEuEstablishment IS true THEN a GovernorCheckResult with checkName 'eu-establishment-missing' MUST exist AND pass")
+    (:meaning "Independently verifies EU/Danish establishment via :has-eu-establishment? for engagements that declare :requires-eu-establishment? true."))
+
+  (class :dnk-market-entry-compliance/StatutoryObligation
+    (:extends [:kotoba/Resource])
+    (:implements [:dnk-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :dnk-market-entry-compliance/entityId)
+    (:required [:dnk-market-entry-compliance/entityId :dnk-market-entry-compliance/obligationCode :dnk-market-entry-compliance/sourceUrl :dnk-market-entry-compliance/retrievedAt :dnk-market-entry-compliance/summaryText])
+    (:invariant "sourceUrl IS non-nil AND retrievedAt IS non-nil for every CultureCatalogEntry")
+    (:meaning "Ensures every culture catalog entry cites a source URL that was actually fetched and read; no entry may exist without spec-basis."))
+
+  (class :dnk-market-entry-compliance/CultureCatalogEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:dnk-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :dnk-market-entry-compliance/entityId)
+    (:required [:dnk-market-entry-compliance/entityId :dnk-market-entry-compliance/iso3166Code :dnk-market-entry-compliance/category :dnk-market-entry-compliance/sourceUrl :dnk-market-entry-compliance/retrievedAt :dnk-market-entry-compliance/summaryText])
+    (:invariant "recordedAt IS immutable once set; no update action may target an existing AuditLedgerRecord")
+    (:meaning "Guarantees that audit ledger records are append-only and never modified after recording."))
+
+  (class :dnk-market-entry-compliance/MarketEntryPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:dnk-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :dnk-market-entry-compliance/entityId)
+    (:required [:dnk-market-entry-compliance/entityId :dnk-market-entry-compliance/phaseName :dnk-market-entry-compliance/enteredAt :dnk-market-entry-compliance/exitedAt])
+    (:invariant "For every EngagementFiling, the sequence of MarketEntryPhase records must follow the canonical ordering with no phase skipped or repeated")
+    (:meaning "Enforces that market-entry phases follow the canonical order: draft → review → governor-evaluated → submitted → archived."))
+
+  (class :dnk-market-entry-compliance/AuditLedgerRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:dnk-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :dnk-market-entry-compliance/entityId)
+    (:required [:dnk-market-entry-compliance/entityId :dnk-market-entry-compliance/actionName :dnk-market-entry-compliance/actorId :dnk-market-entry-compliance/recordedAt :dnk-market-entry-compliance/dagCborHash])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable audit-ledger entry recording a state transition or compliance decision."))
+
+  (relation :dnk-market-entry-compliance/engagementFilingHasGovernorCheck
+    (:from :dnk-market-entry-compliance/EngagementFiling)
+    (:to :dnk-market-entry-compliance/GovernorCheckResult)
+    (:foreign-key :dnk-market-entry-compliance/entityId))
+
+  (relation :dnk-market-entry-compliance/engagementFilingHasStatutoryObligation
+    (:from :dnk-market-entry-compliance/EngagementFiling)
+    (:to :dnk-market-entry-compliance/StatutoryObligation)
+    (:foreign-key :dnk-market-entry-compliance/entityId))
+
+  (relation :dnk-market-entry-compliance/engagementFilingHasPhase
+    (:from :dnk-market-entry-compliance/EngagementFiling)
+    (:to :dnk-market-entry-compliance/MarketEntryPhase)
+    (:foreign-key :dnk-market-entry-compliance/entityId))
+
+  (relation :dnk-market-entry-compliance/engagementFilingHasAuditRecord
+    (:from :dnk-market-entry-compliance/EngagementFiling)
+    (:to :dnk-market-entry-compliance/AuditLedgerRecord)
+    (:foreign-key :dnk-market-entry-compliance/entityId))
+
+  (relation :dnk-market-entry-compliance/statutoryObligationCitesCultureEntry
+    (:from :dnk-market-entry-compliance/StatutoryObligation)
+    (:to :dnk-market-entry-compliance/CultureCatalogEntry)
+    (:foreign-key :dnk-market-entry-compliance/entityId))
+
+  (action :dnk-market-entry-compliance/submit-engagement-filing
+    (:target :dnk-market-entry-compliance/EngagementFiling)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submit a drafted engagement filing, transitioning it to the submitted phase and triggering governor evaluation."))
+
+  (action :dnk-market-entry-compliance/run-governor-check
+    (:target :dnk-market-entry-compliance/GovernorCheckResult)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Execute a single compliance check (spec-basis, eu-establishment-missing, engagement-fee-mismatch, cvr-unverified, already-drafted, already-submitted) against an engagement filing."))
+
+  (action :dnk-market-entry-compliance/register-culture-entry
+    (:target :dnk-market-entry-compliance/CultureCatalogEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Add a new entry to the Denmark regional-culture catalog, requiring a verified source URL and retrieval timestamp."))
+
+  (action :dnk-market-entry-compliance/advance-market-entry-phase
+    (:target :dnk-market-entry-compliance/MarketEntryPhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Transition an engagement filing to the next lifecycle phase (draft → review → governor-evaluated → submitted → archived)."))
+
+  (action :dnk-market-entry-compliance/append-audit-ledger-record
+    (:target :dnk-market-entry-compliance/AuditLedgerRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Append an immutable record to the audit ledger capturing a state transition or compliance decision."))
+
+)
